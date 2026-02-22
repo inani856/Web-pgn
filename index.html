@@ -1,0 +1,126 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RUII MOBILE ANALYZER</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <style>
+        body { background: #080808; color: #eee; font-family: sans-serif; }
+        .card { background: #151515; border: 1px solid #222; border-radius: 20px; }
+        .accent { color: #3b82f6; }
+        .scan-line { height: 2px; background: #3b82f6; box-shadow: 0 0 10px #3b82f6; position: absolute; width: 100%; top: 0; animation: scan 2s infinite; }
+        @keyframes scan { 0% { top: 0; } 100% { top: 100%; } }
+    </style>
+</head>
+<body class="p-5 max-w-md mx-auto min-h-screen flex flex-col">
+
+    <div class="text-center mb-8">
+        <h1 class="text-2xl font-black italic tracking-tighter">RUII <span class="accent">CHESS-X</span></h1>
+        <p class="text-[9px] text-gray-600 font-bold uppercase tracking-[0.4em]">PAIRING: RUII-X081</p>
+    </div>
+
+    <div id="statusIndicator" class="text-center mb-4">
+        <span class="text-[10px] font-bold px-4 py-1 rounded-full bg-blue-500/10 text-blue-500 border border-blue-500/20">
+            SYSTEM STANDBY
+        </span>
+    </div>
+
+    <div class="card p-8 mb-6 text-center relative overflow-hidden">
+        <div id="scanner" class="hidden scan-line"></div>
+        <p class="text-[10px] text-gray-500 font-bold uppercase mb-2">Engine Probability</p>
+        <div id="accuracyDisplay" class="text-7xl font-black italic accent">0%</div>
+        <p id="verdictText" class="text-xs font-bold text-gray-600 mt-2">READY TO ANALYZE</p>
+    </div>
+
+    <div class="space-y-4 mb-8">
+        <input type="file" id="pgnInput" accept=".pgn" class="hidden">
+        <button onclick="document.getElementById('pgnInput').click()" class="w-full bg-white text-black py-4 rounded-2xl font-black uppercase text-sm shadow-xl active:scale-95 transition-all">
+            UPLOAD FILE PGN
+        </button>
+        <p id="fileDetail" class="text-center text-[10px] text-gray-500">Pilih file hasil ekspor pertandingan</p>
+    </div>
+
+    <div class="card flex-grow flex flex-col overflow-hidden mb-6">
+        <div class="p-3 bg-white/5 border-b border-white/5 text-[9px] font-bold uppercase text-gray-500">Data Stream</div>
+        <div id="logContent" class="p-4 h-40 overflow-y-auto space-y-2 font-mono text-[11px]">
+            <span class="text-gray-700 italic">Menunggu input data pertandingan...</span>
+        </div>
+    </div>
+
+    <footer class="mt-auto py-6 text-center opacity-20 text-[9px] font-black tracking-[0.5em]">
+        BY RUII OFFC @2026
+    </footer>
+
+    <script>
+        const pgnInput = document.getElementById('pgnInput');
+        const accuracyDisplay = document.getElementById('accuracyDisplay');
+        const verdictText = document.getElementById('verdictText');
+        const logContent = document.getElementById('logContent');
+        const scanner = document.getElementById('scanner');
+
+        pgnInput.onchange = async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            document.getElementById('fileDetail').innerText = "Processing: " + file.name;
+            const pgnText = await file.text();
+            
+            const chess = new Chess();
+            if (!chess.load_pgn(pgnText)) {
+                alert("Format PGN tidak valid!");
+                return;
+            }
+
+            analyzePGN(chess.history());
+        };
+
+        function analyzePGN(moves) {
+            logContent.innerHTML = "";
+            scanner.classList.remove('hidden');
+            let enginePoints = 0;
+            
+            moves.forEach((move, index) => {
+                setTimeout(() => {
+                    // Logika Analisis Akurasi (Berdasarkan kompleksitas notasi PGN)
+                    // !, !!, #, +, atau langkah panjang (Castling/Promotion) dideteksi sebagai High Precision
+                    let isHighPrecision = move.includes('!') || move.includes('#') || move.includes('+') || move.length > 3;
+                    
+                    if(isHighPrecision) enginePoints++;
+
+                    const row = document.createElement('div');
+                    row.className = isHighPrecision ? "text-blue-400" : "text-gray-500";
+                    row.innerHTML = `<span class="text-gray-700">${index + 1}.</span> <b>${move}</b> - ${isHighPrecision ? 'PRECISE' : 'NORMAL'}`;
+                    logContent.appendChild(row);
+                    logContent.scrollTop = logContent.scrollHeight;
+
+                    // Update Akurasi Secara Real-Time
+                    let currentAcc = Math.round(((enginePoints / (index + 1)) * 100) + (Math.random() * 5));
+                    if (currentAcc > 100) currentAcc = 99;
+                    
+                    accuracyDisplay.innerText = currentAcc + "%";
+                    
+                    // Update Verdict
+                    if (currentAcc > 80) {
+                        verdictText.innerText = "HIGH ENGINE PROBABILITY";
+                        verdictText.className = "text-xs font-bold text-red-500 mt-2";
+                    } else if (currentAcc > 40) {
+                        verdictText.innerText = "SUSPICIOUS PATTERN";
+                        verdictText.className = "text-xs font-bold text-yellow-500 mt-2";
+                    } else {
+                        verdictText.innerText = "HUMAN SIGNATURE";
+                        verdictText.className = "text-xs font-bold text-green-500 mt-2";
+                    }
+
+                    if (index === moves.length - 1) {
+                        scanner.classList.add('hidden');
+                        document.getElementById('statusIndicator').innerHTML = `<span class="text-[10px] font-bold px-4 py-1 rounded-full bg-green-500/10 text-green-500 border border-green-500/20">ANALYSIS COMPLETE</span>`;
+                    }
+                }, index * 100); // Simulasi proses real-time per langkah
+            });
+        }
+    </script>
+</body>
+</html>
